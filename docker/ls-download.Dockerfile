@@ -1,5 +1,5 @@
 FROM ubuntu:24.04 AS ls-download
-ARG LS_VERSION=v251
+ARG LS_VERSION=v280
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /install

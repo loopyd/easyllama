@@ -18,6 +18,20 @@ import yaml
 pytestmark = pytest.mark.unit
 
 
+def test_basalt_warmup_waits_for_weights_after_health_is_live() -> None:
+    replies = iter([{"service": "basalt", "loaded": ready} for ready in (False, True)])
+
+    def at(path: str) -> SimpleNamespace:
+        assert path == "upstream/qwen3-chat/health"
+        return SimpleNamespace(json=lambda: next(replies))
+
+    http = cast(Any, SimpleNamespace(at=at))
+    starting = '{"service":"basalt","status":"ok","loaded":false}'
+    assert not runtime_module._warmup_backend_ready(http, "qwen3-chat", starting)
+    assert runtime_module._warmup_backend_ready(http, "qwen3-chat", starting)
+    assert runtime_module._warmup_backend_ready(http, "qwen3-embeddings", '{"status":"ok"}')
+
+
 class FakeHf:
     """Record prefetch calls instead of touching the network.
 
@@ -146,6 +160,25 @@ def test_prefetch_downloads_hub_model_refs(tmp_path: Path, monkeypatch: pytest.M
     assert kwargs["cache_dir"] == models_dir
     assert kwargs["revision"] == "370f27d7550e0def9b39c1f16d3fbaa13aa67728"
     assert "qwen3-embeddings" in kwargs["warmup"]
+
+
+def test_qwen4_warmup_prefetches_pinned_chat_pack(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    profile = Path("config/config.qwen.yml.example")
+    settings = SimpleNamespace(
+        resolve_ls_config=lambda: profile,
+        dirs=SimpleNamespace(models=tmp_path),
+    )
+    FakeHf.gets.clear()
+    monkeypatch.setattr(runtime_module, "HuggingFace", FakeHf)
+
+    runtime_module._prefetch_models(cast(Any, settings), ["qwen3-chat"])
+
+    assert [(file, flags["revision"]) for _, file, flags in FakeHf.gets] == [
+        ("Qwen4-35B-A3B-Heretic-t78.basalt", "9827bf6b0ebd87b3f56e23946d1c6cc9e7431bbc"),
+    ]
+    assert all(flags["cache_dir"] == tmp_path for _, _, flags in FakeHf.gets)
 
 
 def test_hf_token_prefers_env_then_configured_credentials(

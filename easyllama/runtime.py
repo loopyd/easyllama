@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from pathlib import Path
@@ -126,6 +127,25 @@ def _trigger_warmup(
 
     threading.Thread(target=request, daemon=True).start()
     return result
+
+
+def _warmup_backend_ready(http: Http, model_id: str, trigger_body: str | int | None) -> bool:
+    """Wait for Basalt's weights, which load after its health endpoint opens."""
+    if trigger_body is None:
+        return False
+    try:
+        payload = json.loads(str(trigger_body))
+    except ValueError:
+        return True
+    if not isinstance(payload, dict) or payload.get("service") != "basalt":
+        return True
+    if payload.get("loaded") is True:
+        return True
+    try:
+        current = http.at(f"upstream/{model_id}/health").json()
+        return current.get("service") == "basalt" and current.get("loaded") is True
+    except (OSError, ValueError):
+        return False
 
 
 HUB_CACHE_PREFIX = CONTAINERPATH.MODELS
@@ -319,13 +339,21 @@ def warmup_models(settings: Config, model_ids: list[str]) -> int:
         )
         reporter.start()
         # Keep the one trigger request open: cancelling it also cancels a
-        # still-loading llama-swap worker. `/running` is the authoritative state.
+        # still-loading llama-swap worker. Some backends report model readiness separately.
         trigger_status = _trigger_warmup(
             base_url, model_id, headers=headers, timeout=warmup_timeout
         )
         while time.monotonic() < deadline:
             item = model_status(settings, model_id, headers=headers, timeout=warmup_poll_interval)
-            if item and item.get("state") == "ready":
+            if (
+                item
+                and item.get("state") == "ready"
+                and _warmup_backend_ready(
+                    Http(base_url, headers=headers, timeout=warmup_poll_interval),
+                    model_id,
+                    trigger_status[1],
+                )
+            ):
                 _update_warmup_progress(
                     reporter,
                     started_at=started_at,
@@ -343,6 +371,8 @@ def warmup_models(settings: Config, model_ids: list[str]) -> int:
                     raise SystemExit(
                         f"failed to warm model {model_id}: state={state}{detail_suffix}"
                     )
+                if state == "ready":
+                    item = {**item, "state": "backend-loading"}
             trigger_code = trigger_status[0]
             if item is None and isinstance(trigger_code, int) and trigger_code not in (200, 429):
                 detail = str(trigger_status[1] or "").strip()

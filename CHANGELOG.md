@@ -1,54 +1,91 @@
 # Changelog
 
-Release history pulled from GitHub releases:
-[GitHub releases](https://github.com/loopyd/easyllama/releases)
-
-Format follows Keep a Changelog style where possible, based on published release notes.
+See the [GitHub releases](https://github.com/loopyd/easyllama/releases) for tagged versions.
 
 ## [Unreleased]
 
-### Added
+## [v0.6.4] - 2026-12-10
 
-- `bonsai` mode serves Ternary Bonsai 2 27B PTQ1_0, about 5.9 GB of weights, with a snapshot-pinned ProCreations Q8_0 DFlash2 drafter at depth seven. Its Prism build is pinned to `88c4bc60b9c9578f134385be9535e853f2db9b9f`, including DFlash2 and the September 29 CUDA integration checkpoint. The `bonsai-builder` and `runtime-llamacpp-bonsai` stages ship `/app/bin/llama-server-bonsai` with SM120 CUDA code.
-- Chat, its drafter, Qwen3-Embedding-0.6B, and BGE reranker v2 M3 Q8_0 share the GPU in one non-swapping group. The API routes retain `bonsai-chat`, `qwen3-embeddings`, and `qwen3-reranker` in the `startPort: 9600` band. The embedder keeps 1,024 dimensions and shares its 32,768-token pool across four native slots with `--kv-unified`.
-- `bonsai-chat` provides the model's full 262,144-token window through one queued chat slot, Q8 K/V, and Flash Attention. The window includes prompt and generated output. Reasoning stays enabled through `/chat_template/qwen3.8.jinja`, with per-request effort, preserved thinking, separate reasoning content, and a 1,024-token server thinking budget.
-- `glm5.3-flash` mode serving GLM-5.3 Flash (320B total / 18B active MoE, hybrid KDA/DSA attention) on the FreeToken runtime. FreeToken is a first-class `freetoken` image role: it is installed from the pinned `FlashML-org/FreeToken` repository into an isolated venv (`/opt/ft-venv`) in the `freetoken-builder` stage and shipped by the `runtime-freetoken` stage, which also merges the CUDA 13 compiler (nvcc) for FreeToken's JIT-compiled kernels. The mode is not derived from the llama.cpp runtime chain.
-- The mode exposes `glm53-chat` backed by the `RedHatAI/GLM-5.3-Flash-NVFP4` checkpoint (NVFP4, FreeToken known-good), cached under `cache/models` on the host SSD. NVFP4 routed experts run off-VRAM through FreeToken MoE offload (host RAM LRU expert cache with NVMe-backed streaming), and the profile pins the full 262,144-token context (about 2.8 GiB of KV) via `--max-seq-len-override`, `--num-tokens` and `--kv-reserve-tokens`.
-- FreeToken-native API surface for the mode: `POST /v1/messages`, `POST /v1/responses`, and `GET /v1/stats` alongside the OpenAI-compatible chat routes.
+Qwen4 Heretic on Basalt with a 1,048,576-token context, native MTP, and co-resident
+GPU embeddings and reranking.
+
+### Qwen on Basalt
+
+- `qwen` now runs Qwen4-35B-A3B Heretic on Basalt v0.7.2. The text-only chat window holds
+  1,048,576 tokens. Native MTP, chat, embeddings, and reranking fit together on the tested RTX
+  5090. The API model IDs did not change.
+- Basalt uses its own INT8 KV cache and does not require LMCache. The experimental Qwen
+  LMCache profile is no longer shipped. See the [Qwen profile](README.md#qwen-profile) for
+  setup and timing.
+- The shared proxy uses llama-swap v280. The separate LMCache image uses v0.5.9.
+
+### Bonsai and GLM-5.3 Flash
+
+- `bonsai` mode serves Ternary Bonsai 2 27B PTQ1_0, about 5.9 GB of weights, with a
+  snapshot-pinned ProCreations Q8_0 DFlash2 drafter at depth seven. Its Prism build is pinned
+  to `88c4bc60b9c9578f134385be9535e853f2db9b9f`, including DFlash2 and the September 29 CUDA
+  integration checkpoint. The `bonsai-builder` and `runtime-llamacpp-bonsai` stages ship
+  `/app/bin/llama-server-bonsai` with SM120 CUDA code.
+- Chat, its drafter, Qwen3-Embedding-0.6B, and BGE reranker v2 M3 Q8_0 share the GPU in one
+  non-swapping group. The API routes retain `bonsai-chat`, `qwen3-embeddings`, and
+  `qwen3-reranker` in the `startPort: 9600` band. The embedder keeps 1,024 dimensions and
+  shares its 32,768-token pool across four native slots with `--kv-unified`.
+- `bonsai-chat` provides the model's full 262,144-token window through one queued chat slot,
+  Q8 K/V, and Flash Attention. The window includes prompt and generated output. Reasoning
+  stays enabled through `/chat_template/qwen3.8.jinja`, with per-request effort, preserved
+  thinking, separate reasoning content, and a 1,024-token server thinking budget.
+- `glm5.3-flash` runs GLM-5.3 Flash on FreeToken instead of llama.cpp. The model has 320B
+  total parameters and activates 18B per token. The `freetoken` image installs FreeToken
+  in `/opt/ft-venv` and includes the CUDA 13 compiler for runtime builds.
+- FreeToken serves `glm53-chat` with the `RedHatAI/GLM-5.3-Flash-NVFP4` checkpoint.
+  The first warmup downloads about 160 GiB into `cache/models`. FreeToken caches routed
+  experts in host RAM and streams misses from disk. The profile sets a 262,144-token window
+  and reserves about 2.8 GiB for KV. See the [API reference](API.md#endpoint-matrix).
 
 ### Changed
 
-- Bonsai chat now executes admitted requests serially with `--parallel 1` and `--kv-unified`; the explicit `concurrencyLimit: 16` bounds outstanding admissions. Earlier multiple-slot trials could exhaust the shared KV pool below per-request context limits. GPU embeddings and reranking remain concurrent.
-- Bonsai now ships one profile, `config/config.bonsai.yml.example`, with PTQ1_0 target weights, a Q8_0 DFlash2 drafter at depth seven, Q8 K/V, unlimited speculation, and the full model window. The separate tuning and plain rollback templates were removed.
-- The Q8/unlimited default follows the RTX 5090 trials: at 64K, it averaged 195.2, 192.4, and 102.0 tok/s for code, math, and prose, while the 24K, 32K, and 48K cutoffs reduced rates to about 91-92 tok/s. Both cache types passed a 261,888-token retrieval request; Q8 left 6,773 MiB free and Q4 left 10,778 MiB free. All 154 inference requests completed with no recorded CUDA failures. See [Bonsai profile](README.md#bonsai-profile) for methods and limits; sustained decode beyond 64K and broad cache-quality equivalence remain unmeasured.
-- `clean` no longer wipes host caches by default. Pass `--wipe-cache [root,pkg,python,models]` (empty for all) to opt in. Repeated wipes during debugging force re-downloads (model weights, package archives) and delay the next start or image build.
-- Qwen mode no longer co-resides the auxiliary models with the chat backend. Co-residency was reverted as physically infeasible at the pinned 128K chat context on a 32 GiB GPU (measured: about 48 MiB free with only chat and embeddings resident, so a further worker could never start). llama-swap is the sole lifecycle owner: chat and the search group are mutually exclusive, the auxiliary models swap in on demand and unload when a large chat request needs the GPU, and `--gpu-memory-utilization` is 0.85 so the swap-in has room.
+- Bonsai chat runs one request at a time with `--parallel 1` and `--kv-unified`. The proxy
+  admits up to 16 requests per model. In earlier trials, concurrent chat requests could
+  exhaust the shared KV pool. GPU embeddings and reranking remain concurrent.
+- Bonsai now ships one profile, `config/config.bonsai.yml.example`, with PTQ1_0 target
+  weights, a Q8_0 DFlash2 drafter at depth seven, Q8 K/V, unlimited speculation, and the full
+  model window. The separate tuning and plain rollback templates were removed.
+- Bonsai defaults to Q8 KV without a speculation cutoff. In the RTX 5090 trial, the
+  cutoffs slowed decode at 65,536 input tokens. Both Q8 and Q4 passed a 261,888-token
+  retrieval check. The test did not measure sustained decode past 65,536 tokens or establish
+  that the caches give equivalent outputs. See the [Bonsai benchmark](docs/bonsai-benchmark.md).
+- `clean` keeps host caches by default. `--wipe-cache` deletes all caches unless you name
+  specific ones. See the [command reference](docs/configuration.md#command-reference).
+- The README starts with setup. The API reference, request examples, configuration
+  reference, and Bonsai benchmark have separate pages.
+- The repository no longer tracks local Pi goal files.
 
-### Fixed
+### Upgrade notes
 
-- Hindsight retain extraction no longer fails with `JSON parse error from Responses reply (... scope=retain_extract_facts ...): Expecting value: line 1 column 1 (char 0)`. Measured cause: the 27B is a reasoning model, so on a 14 KB retain prompt it spends thousands of tokens thinking before emitting any content. At the previous 4096-token output allowance the reply arrived with `output` items of type `reasoning` only and an empty message (replayed: 4096 tokens out, 16,351 reasoning chars, 0 content chars), and because the fork does not report `incomplete_details.reason = max_output_tokens`, the provider never saw a truncation and passed the empty string to `json.loads`. With `HINDSIGHT_API_RETAIN_MAX_COMPLETION_TOKENS=16384` the same prompt returns reasoning plus 31,565 chars of parseable content. Run with the reasoning budget bounded and the completion allowance large enough for the thinking *and* the answer.
-- Selecting a mode also requires the live `config.json` `runtime.mode` to match. With `runtime.mode` still naming the previous mode, the systemd latch recreates that mode's stack next to the newly started one, so two profiles hold the GPU at once; repoint the live config before restarting the unit.
+- Existing Qwen overrides are not replaced. Merge the new
+  [Qwen YAML template](config/config.qwen.yml.example) and update `modes.qwen` in your
+  local `config.json` if it still selects vLLM or LMCache. Rebuild, restart, and warm Qwen.
+  The API model IDs stay the same. See [Update a local profile](README.md#update-a-local-profile).
 
-- Retain extraction no longer spends its output allowance on thinking. The extraction scope
-  is the one scope where thinking is pure cost: Hindsight asks it for a bounded JSON answer,
-  and when the thinking budget ended the turn the reply could be content-less, which surfaced
-  as `JSON parse error ... Expecting value: line 1 column 1 (char 0)` and blocked the queue.
-  Setting `chat_template_kwargs.enable_thinking=false` through
-  `HINDSIGHT_API_RETAIN_LLM_EXTRA_BODY` is a Hindsight-side setting (the profile pins no
-  reasoning level) and was measured end-to-end: the same real retain payload returned valid
-  JSON in 41.7s instead of 94.1s, with no reasoning item and no empty-reply failures. JSON
-  parse, empty-reply and APIConnection errors all dropped to 0. Reasoning stays on for the
-  scopes that benefit (`reflect` at high effort).
-- Recorded the retain ceiling honestly: a single RTX 5090 emits ~38 tok/s for extraction
-  (~1.2 calls/minute at ~1,890 output tokens), the pending `retain` set is ~21k claimable
-  operations with payloads of 24-64 KB, and because an operation's token cost is fixed by its
-  payload, chunk/sub-batch sizing changes calls-per-operation but not operations-per-minute.
-  Claiming is a global FIFO on `created_at`, so completions run at ~2-4 per 30 minutes behind
-  the 2026-09-11 migration imports while normal coding-session ingestion arrives at ~15 per 30
-  minutes; the historical backlog therefore cannot drain on this hardware without a policy
-  decision (prune/quarantine the oversized imports, accept a below-arrival drain, reduce
-  extraction verbosity, or add extraction throughput). The pipeline itself is healthy:
-  `completed` resumes advancing and the extraction path is error-free.
+### Hindsight with Bonsai
+
+- A 14 KB retain prompt spent all 4,096 output tokens on reasoning. The Responses reply
+  had no message content and did not report `incomplete_details.reason = max_output_tokens`,
+  so Hindsight tried to parse an empty string as JSON. With
+  `HINDSIGHT_API_RETAIN_MAX_COMPLETION_TOKENS=16384`, the same prompt returned 31,565
+  characters of valid JSON after reasoning.
+- The Hindsight deployment then disabled thinking for retain extraction. Set
+  `chat_template_kwargs.enable_thinking` to `false` in `HINDSIGHT_API_RETAIN_LLM_EXTRA_BODY`.
+  The same payload took 41.7 seconds instead of 94.1 and returned valid JSON. Parse errors,
+  empty replies, and connection errors fell to zero in the trial. Reflect kept high effort.
+- In the retain trial, one RTX 5090 generated about 38 tokens/s for extraction. That was
+  about 1.2 calls per minute at 1,890 output tokens per call. About 21,000 operations were
+  eligible to run, with payloads of 24–64 KB. Changing chunk sizes changed calls per
+  operation but did not increase completed operations per minute.
+- `completed` started advancing again after the extraction fix. Hindsight claimed the
+  oldest operations first, starting with imports from September 11, 2026. It completed
+  about 2–4 operations every 30 minutes while coding sessions added about 15. At those
+  rates, the RTX 5090 could not finish the old imports while keeping up with new work.
 
 - `bonsai` mode raises the llama-swap admission limit explicitly (`concurrencyLimit: 16`).
   The profile previously used llama-swap's `0` sentinel, which the repo documents as disabling
@@ -60,24 +97,71 @@ Format follows Keep a Changelog style where possible, based on published release
   profile retains the explicit admission limit but queues chat through one native slot
   to preserve the full per-request context window.
 
-### Upgrade notes
+### Build and startup fixes
 
-- Build the mode before first start: `./run.sh --mode glm5.3-flash build` compiles the `llamaswap` and `freetoken` images; the first `warmup` downloads the ~160 GiB checkpoint into `cache/models`.
-- Existing modes and their images are unchanged; the Qwen profile, its container and model cache are untouched by this addition.
+- Qwen warmup waits for Basalt to load its weights. An HTTP response from the health
+  endpoint alone does not mean the model is ready.
+- The lifecycle listener tracks the backend process through wake and sleep so it can
+  clean up the same process it started.
+- The standalone LMCache image uses the `/healthcheck` endpoint and checks its CUDA
+  extension at build time.
+- The `freetoken-builder` stage now installs the C++ toolchain (`g++`, `make`, `ninja`, Python
+  development headers) and merges the CUDA 13 toolkit headers: FreeToken's wheel build
+  compiles native CUDA extensions at install time, so the builder previously failed with
+  `g++: No such file or directory` and missing `cuda_runtime_api.h`/`Python.h`.
+  `./run.sh --mode glm5.3-flash build` now completes.
+- `start` is idempotent again: stale containers from an earlier run (a stopped orchestrator or
+  dependency containers left behind by a crash) are swept before new containers are created,
+  so stop followed by start no longer fails with a Docker container-name conflict.
+- Hugging Face model resolution is explicitly cache-first: a warm `warmup` resolves files and
+  snapshots from the local cache without any Hub API traffic, and the log now states whether
+  each model file or snapshot is served from cache or downloaded.
+- The default project root resolves to the repository root that contains the `easyllama`
+  package instead of the package directory when `EASYLLAMA_ROOT` is unset.
+- Warmup of bare Hugging Face repo snapshots (for example `glm5.3-flash`) no longer fails with
+  `'functools.partial' object has no attribute 'get_lock'`: `HfProgress` now implements the
+  full progress-bar contract `huggingface_hub` drives (class-level lock sharing with worker
+  threads, file-progress bars, description setters, Xet transfer hooks), verified against the
+  `huggingface_hub`/`tqdm` versions installed in the containers.
+- Warmup of models that reference their weights by hub-cache path
+  (`--model .../hub/models--<owner>--<repo>/snapshots/<commit>/<file>`, for example
+  `qwen3-embeddings` and `qwen3-reranker` in Qwen mode) no longer fails with
+  `upstream command exited prematurely` on a fresh or wiped model cache: such references are
+  now resolved and downloaded host-side, pinned to the exact snapshot commit the container
+  expects, before the container loads the model.
+- GLM-5.3 Flash no longer dies at startup with `DistNetworkError: EADDRINUSE` on
+  `server_port + 1` (503 on the first request, server-swap rolling back to the previous
+  model): FreeToken binds its torch.distributed store at `server_port + 1`, but the port
+  allocator gave consecutive model ports and lifecycle listeners out of the same band — for
+  single-model profiles the lifecycle listener landed exactly on the store port, and
+  co-resident models from another profile (for example Qwen's resident embeddings on 9001)
+  held the same slot. The allocator now reserves a backend slot per model (two-port stride),
+  places lifecycle listeners after the reserved band, and honors a per-profile `startPort`
+  base (Qwen 9000, GLM-5.3 Flash 9100, llama.cpp 9200, TurboQuant 9300, SpiritBuun 9400,
+  Lucebox 9500), so no two co-resident models share a port.
 
-### Fixed
+### Earlier Qwen vLLM trials
 
-- The `freetoken-builder` stage now installs the C++ toolchain (`g++`, `make`, `ninja`, Python development headers) and merges the CUDA 13 toolkit headers: FreeToken's wheel build compiles native CUDA extensions at install time, so the builder previously failed with `g++: No such file or directory` and missing `cuda_runtime_api.h`/`Python.h`. `./run.sh --mode glm5.3-flash build` now completes.
-- `start` is idempotent again: stale containers from an earlier run (a stopped orchestrator or dependency containers left behind by a crash) are swept before new containers are created, so stop followed by start no longer fails with a Docker container-name conflict.
-- Hugging Face model resolution is explicitly cache-first: a warm `warmup` resolves files and snapshots from the local cache without any Hub API traffic, and the log now states whether each model file or snapshot is served from cache or downloaded.
-- The default project root resolves to the repository root that contains the `easyllama` package instead of the package directory when `EASYLLAMA_ROOT` is unset.
-- Warmup of bare Hugging Face repo snapshots (for example `glm5.3-flash`) no longer fails with `'functools.partial' object has no attribute 'get_lock'`: `HfProgress` now implements the full progress-bar contract `huggingface_hub` drives (class-level lock sharing with worker threads, file-progress bars, description setters, Xet transfer hooks), verified against the `huggingface_hub`/`tqdm` versions installed in the containers.
-- Warmup of models that reference their weights by hub-cache path (`--model .../hub/models--<owner>--<repo>/snapshots/<commit>/<file>`, for example `qwen3-embeddings` and `qwen3-reranker` in Qwen mode) no longer fails with `upstream command exited prematurely` on a fresh or wiped model cache: such references are now resolved and downloaded host-side, pinned to the exact snapshot commit the container expects, before the container loads the model.
-- GLM-5.3 Flash no longer dies at startup with `DistNetworkError: EADDRINUSE` on `server_port + 1` (503 on the first request, server-swap rolling back to the previous model): FreeToken binds its torch.distributed store at `server_port + 1`, but the port allocator gave consecutive model ports and lifecycle listeners out of the same band — for single-model profiles the lifecycle listener landed exactly on the store port, and co-resident models from another profile (for example Qwen's resident embeddings on 9001) held the same slot. The allocator now reserves a backend slot per model (two-port stride), places lifecycle listeners after the reserved band, and honors a per-profile `startPort` base (Qwen 9000, GLM-5.3 Flash 9100, llama.cpp 9200, TurboQuant 9300, SpiritBuun 9400, Lucebox 9500), so no two co-resident models share a port.
-- Qwen `/v1/embeddings` and `/v1/rerank` no longer hang until the client gives up: per-model `ttl: 0` overrides on `qwen3-embeddings` and `qwen3-reranker` stopped llama-swap from ever swapping them in — the proxy log showed no start attempt or health check for either, and neither backend ever received a `/run`. Both overrides were removed so the models inherit the 30-minute `globalTTL`, and the proxy now starts, health-checks and registers them again.
-- Qwen mode bounds its model start wait: the `qwen` profile sets `healthCheckTimeout: 300` so a start that cannot become healthy fails observably instead of hanging for the 1800s default. 300s is about 11x the measured warm-cache cold start of the chat backend (27.4s on this machine, 2026-09-20). The global default stays 1800s for profiles whose first start legitimately takes longer (for example the `glm5.3-flash` ~160 GiB checkpoint). Raise the qwen value if you wipe the flashinfer JIT cache, which forces vLLM to recompile kernels on the next start.
-- Corrected the record for commit `e24483b`, whose message claimed `healthCheckTimeout 1800 -> 300` and `sendLoadingState` enabled: neither was actually implemented, and the compiled proxy config still read `healthCheckTimeout: 1800` / `sendLoadingState: false`. `sendLoadingState` deliberately stays `false` per the v0.3.2 decision to keep llama-swap loading and switching messages out of client reasoning and context, so only the bound above is implemented. A `sendLoadingState: true` change would need to be argued on its own merits, not smuggled in as an observability fix.
-- Qwen `--gpu-memory-utilization` is 0.79 and the `qwen3-embeddings` context is 32768: the measured combination that makes the llama-swap-owned swap work on a 32 GiB card. vLLM's startup gate requires `free >= util * 31.34` at engine init, and the LMCache server keeps the chat's KV pool registered (~6.3 GiB) across swaps, so at most ~25.0 GiB is ever free and util must be <= ~0.799 - at 0.85 a chat restart failed with `Free memory on device cuda:0 (24.18/31.34 GiB) on startup is less than desired GPU memory utilization` and returned HTTP 500 `upstream command exited prematurely`. It cannot go lower either: at 0.75 the pinned 4.98 GiB KV cache failed to allocate (`Tried to allocate 4.98 GiB ... 3.07 GiB free`) and the search group starved. The `qwen3-embeddings` context was cut 131072 -> 32768 because at f16 KV it held ~15 GiB of the card for a server that only ever sees small chunks; that freed ~11 GiB (search-group residency 23.6 -> 7.2 GiB) so the search group no longer pushes the chat over the gate. Verified: chat/embeddings/rerank each 200, llama-swap starts and evicts the aux group, a second chat restart succeeds (26.6s), and 0 engine-init gate or OOM errors. The 128K chat context is unaffected: the KV cache is pinned by `--kv-cache-memory-bytes`.
+These notes describe the previous vLLM runtime. They do not apply to the
+current Basalt profile.
+
+- At 128K chat context, vLLM and the embedder left about 48 MiB free on the 32 GiB GPU.
+  There was no room for the reranker. llama-swap unloaded the retrieval models to make
+  room for chat, then loaded them again on demand.
+- With `ttl: 0` on the retrieval models, llama-swap never attempted startup and the
+  requests hung. After removing the overrides, both models started and inherited the
+  30-minute `globalTTL`.
+- Qwen set `healthCheckTimeout: 300` after a cold process start from cached weights took
+  27.4 seconds on September 20, 2026. Commit `e24483b` had claimed that change but still
+  compiled to `healthCheckTimeout: 1800`. `sendLoadingState` stayed `false` to keep loading
+  messages out of client context.
+- LMCache held about 6.3 GiB of chat KV on the GPU across swaps. A chat restart at
+  `--gpu-memory-utilization 0.85` failed the free-memory check with 24.18 of 31.34 GiB free.
+  At `0.75`, vLLM could not allocate the 4.98 GiB KV cache. Lowering the embedding context
+  from 131,072 to 32,768 tokens cut retrieval group residency from 23.6 to 7.2 GiB.
+  With utilization at `0.79` and the chat KV budget pinned by `--kv-cache-memory-bytes`,
+  all three routes returned HTTP 200. A second chat start took 26.6 seconds with no
+  observed startup memory errors. The 128K chat context stayed unchanged.
 
 ## [v0.6.3] - 2026-09-13
 

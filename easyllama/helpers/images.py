@@ -106,7 +106,7 @@ for _mode in MODE:
                             '{{"type":"fs","base_path":"/root/.cache/lmcache"}}',
                         ),
                         port=5555,
-                        health_path="/health",
+                        health_path="/healthcheck",
                     ),
                     ImageDependency(IMAGE.LLAMACPP, gpu=True),
                 )

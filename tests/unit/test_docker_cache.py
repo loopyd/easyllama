@@ -213,7 +213,7 @@ def test_qwen_lmcache_configuration() -> None:
     lmcache_dockerfile = Path("docker/runtime-lmcache.Dockerfile").read_text()
     config = Path("config/config.qwen.yml.example").read_text()
     assert "lmcache==0.5.5" in vllm_dockerfile
-    assert "lmcache==0.5.5" in lmcache_dockerfile
+    assert "lmcache==0.5.9" in lmcache_dockerfile
     assert "vllm" not in lmcache_dockerfile
     from easyllama.helpers.images import ModeImages
 

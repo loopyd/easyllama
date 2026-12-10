@@ -1,30 +1,17 @@
-# Chat template support
+# Use a custom chat template
 
-`./run.sh start` and `./run.sh restart` mount this directory at
-`/chat_template` inside the container.
+EasyLlama mounts this directory at `/chat_template` inside backend containers. The model's
+`--chat-template-file` argument uses the container path, not the host path.
 
-Override the host directory with `EASYLLAMA_CHAT_TEMPLATE_DIR`.
+1. Put the template in this directory. To use another directory, set
+   `EASYLLAMA_CHAT_TEMPLATE_DIR` to its host path before starting EasyLlama.
+2. Add `--chat-template-file /chat_template/<file>.jinja` to the model's `cmd` in your
+   [local mode configuration](../docs/configuration.md#model-configuration-files). Use this
+   flag only with a backend that supports it.
+3. Restart the selected mode.
 
-## Path mapping
-
-Set the llama-swap model command's `--chat-template-file` argument to a mounted
-path such as:
-
-```yaml
---chat-template-file /chat_template/qwen3.8.jinja
-```
-
-The `qwen` llama.cpp chat route uses that template with `--reasoning auto` and
-`--reasoning-preserve`. The template accepts `low`, `medium`, and `xhigh`
-reasoning effort (`xhigh` is the default and `high` is accepted as an alias).
-Map any additional client-side thinking levels before sending the request.
-
-The `bonsai-chat` route uses the same Qwen3.8 template with
-`--reasoning-preserve`, `--reasoning-format deepseek`, and `--reasoning-budget 1024`.
-Thinking is enabled by default, returned separately from answer content, and
-preserved in history. Send `chat_template_kwargs.enable_thinking: false` to skip
-thinking for an individual chat request.
-
-Bonsai's full 262,144-token window includes the formatted prompt, thinking, and
-answer. Its single queued chat slot preserves that whole window for each request.
-Reserve output tokens for both thinking and answer when reasoning is enabled.
+The [Bonsai template](../config/config.bonsai.yml.example) uses
+`/chat_template/qwen3.8.jinja`. See the
+[API reasoning settings](../API.md#chat-limits-and-reasoning) for the supported effort levels
+and output limits. Qwen mode uses Basalt and its model pack for chat formatting, so the
+llama.cpp `--chat-template-file` flag does not apply.

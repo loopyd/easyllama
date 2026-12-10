@@ -584,8 +584,8 @@ class Config(DataModel):
                     "services": ["llamaswap", "llamacpp"],
                 },
                 "qwen": {
-                    "repo": {"url": "https://github.com/ggml-org/llama.cpp.git", "ref": "master"},
-                    "services": ["llamaswap", "vllm", "lmcache", "llamacpp"],
+                    "repo": {"url": "https://github.com/ggml-org/llama.cpp.git", "ref": "b13146"},
+                    "services": ["llamaswap", "llamacpp"],
                 },
                 "spiritbuun": {
                     "repo": {

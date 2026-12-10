@@ -1,3 +1,4 @@
+from dataclasses import replace
 import logging
 from pathlib import Path
 from types import SimpleNamespace
@@ -5,6 +6,7 @@ from typing import Any, cast
 
 from easyllama.config import IMAGE, MODE, Config
 from easyllama.helpers.builder import DockerBuilder, DockerfileCompiler
+from easyllama.helpers.docker import DockerRuntime
 from easyllama.helpers.images import ModeImages
 from easyllama.helpers.logger import ColorFormatter
 from easyllama.helpers.orchestrator import ProxyConfigCompiler
@@ -106,24 +108,59 @@ def test_runtime_base_has_no_backend() -> None:
     assert "COPY easyllama/ /app/easyllama/" in python_runtime
 
 
+def test_qwen_default_uses_only_llama_cpp_and_proxy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("EASYLLAMA_ROOT", str(tmp_path))
+    settings = Config.load(mode_override=MODE.QWEN)
+    assert settings.modes[MODE.QWEN].services == (IMAGE.LLAMASWAP, IMAGE.LLAMACPP)
+    assert settings.modes[MODE.QWEN].repo.ref == "b13146"
+
+
+def test_explicit_build_accepts_optional_qwen_role(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = Config.load(config_file="config.json.example", mode_override=MODE.QWEN)
+    runtime = object.__new__(DockerRuntime)
+    runtime.settings = settings
+    runtime.client = object()
+    calls: list[IMAGE] = []
+    monkeypatch.setattr(runtime, "ensure_daemon", lambda: None)
+    monkeypatch.setattr(runtime, "_ensure_buildx", lambda: None)
+
+    def command(builder: DockerBuilder, _args: dict[str, str]) -> list[str]:
+        calls.append(builder.image_type)
+        return ["docker"]
+
+    monkeypatch.setattr(DockerBuilder, "command", command)
+    monkeypatch.setattr(
+        "easyllama.helpers.docker.subprocess.Popen",
+        lambda *_args, **_kwargs: SimpleNamespace(stdout=(), wait=lambda: 0),
+    )
+
+    assert IMAGE.LMCACHE not in settings.modes[MODE.QWEN].services
+    assert runtime.build_image(IMAGE.LMCACHE) == 0
+    assert calls == [IMAGE.LMCACHE]
+
+
 def test_proxy_config_has_explicit_container_contracts() -> None:
-    plan = ProxyConfigCompiler(MODE.QWEN).compile(Path("config/config.qwen.yml.example"), "secret")
+    settings = Config.load(config_file="config.json.example", mode_override=MODE.QWEN)
+    assert settings.modes[MODE.QWEN].services == (IMAGE.LLAMASWAP, IMAGE.LLAMACPP)
+    assert settings.modes[MODE.QWEN].repo.ref == "b13146"
+    plan = ProxyConfigCompiler(MODE.QWEN, settings=settings).compile(
+        Path("config/config.qwen.yml.example"), "secret"
+    )
     chat = plan.config["models"]["qwen3-chat"]
-    assert chat["cmd"].endswith("http://easyllama-qwen-vllm-qwen3-chat:9008/run")
-    assert chat["cmdStop"].endswith("http://easyllama-qwen-vllm-qwen3-chat:9008/sleep")
-    assert chat["proxy"] == "http://easyllama-qwen-vllm-qwen3-chat:9000"
+    assert chat["cmd"].endswith("http://easyllama-qwen-llamacpp-qwen3-chat:9008/run")
+    assert chat["cmdStop"].endswith("http://easyllama-qwen-llamacpp-qwen3-chat:9008/sleep")
+    assert chat["proxy"] == "http://easyllama-qwen-llamacpp-qwen3-chat:9000"
     assert "env" not in chat and "type" not in chat
-    assert plan.config["routing"]["router"]["settings"]["groups"]["gpu"] == {
-        "swap": True,
-        "exclusive": True,
-        "members": ["qwen3-chat"],
+    assert plan.config["routing"]["router"]["settings"]["groups"] == {
+        "gpu": {
+            "swap": False,
+            "exclusive": False,
+            "members": ["qwen3-chat", "qwen3-embeddings", "qwen3-reranker"],
+        }
     }
     assert plan.config["apiKeys"] == ["secret"]
-    # The qwen profile bounds the model start wait so a start that cannot become
-    # healthy fails observably instead of hanging for the 1800s default; 300s is
-    # ~11x the measured warm-cache cold start of the chat backend. The compiler's
-    # global default stays 1800 for profiles whose first start legitimately takes
-    # longer (for example glm5.3-flash's ~160 GiB checkpoint).
     assert plan.config["healthCheckTimeout"] == 300
     assert plan.config["logLevel"] == "info"
     # sendLoadingState stays disabled by design (v0.3.2) so llama-swap loading and
@@ -132,27 +169,37 @@ def test_proxy_config_has_explicit_container_contracts() -> None:
     assert plan.config["globalTTL"] == 1800
     assert "ttl" not in chat
     assert "macros" not in plan.config
-    vllm_chat = next(c for c in plan.containers if c.name.endswith("vllm-qwen3-chat"))
-    assert vllm_chat.health_path == "/health" and vllm_chat.stop_signal == "SIGTERM"
-    assert vllm_chat.lifecycle_port == 9008
-    chat_command = " ".join(vllm_chat.command)
-    assert "/opt/venv/bin/vllm serve" in chat_command
-    assert "--language-model-only" in chat_command
-    assert "LMCacheMPConnector" in chat_command
+    assert len(plan.containers) == 3
+    assert all(c.gpu and c.image is IMAGE.LLAMACPP for c in plan.containers)
+    assert all(
+        "GGML_CUDA_ENABLE_UNIFIED_MEMORY=0" in c.environment
+        for c in plan.containers
+        if not c.memlock
+    )
+    chat_backend = next(c for c in plan.containers if c.name.endswith("llamacpp-qwen3-chat"))
+    assert chat_backend.health_path == "/v1/models" and chat_backend.stop_signal == "SIGTERM"
+    assert chat_backend.lifecycle_port == 9008
+    chat_command = " ".join(chat_backend.command)
+    assert "/opt/basalt/bin/basalt serve" in chat_command
+    assert "Qwen4-35B-A3B-Heretic-t78.basalt" in chat_command
+    assert "--max-context 1048576 --max-running 1" in chat_command
+    assert "--kv int8 --kv-resident 65536 --ple-io ram" in chat_command
+    assert "--drafter mtp --spec 8" in chat_command
+    assert chat_backend.memlock and "memlock" not in chat
+    assert sum(c.memlock for c in plan.containers) == 1
+    assert "--alias qwen3-chat" in chat_command and "--chat-template-file" not in chat_command
     embeddings = next(c for c in plan.containers if c.name.endswith("llamacpp-qwen3-embeddings"))
     assert embeddings.health_path == "/v1/models"
     assert embeddings.lifecycle_port == 9010
     assert "--host 0.0.0.0" in " ".join(embeddings.command)
-    lmcache = next(c for c in plan.containers if c.image is IMAGE.LMCACHE)
-    assert lmcache.port == 5555
     embeddings_command = " ".join(embeddings.command)
-    # The embedding server is sized for the small chunks it actually sees: at
-    # 131072 total context the f16 KV cache held ~15 GiB of a 32 GiB card and
-    # starved the chat's restart. 32768 total (8192 per slot across --parallel 4)
-    # keeps the search group from pushing the chat over vLLM's startup gate.
+    assert "Qwen3-Embedding-0.6B-f16.gguf" in embeddings_command
     assert "--ctx-size 32768" in embeddings_command
     assert "--batch-size 512 --ubatch-size 512 --parallel 4" in embeddings_command
+    assert "--kv-unified" in embeddings_command
     assert any("HF_TOKEN" in entry for entry in embeddings.environment)
+    reranker = next(c for c in plan.containers if c.name.endswith("llamacpp-qwen3-reranker"))
+    assert "bge-reranker-v2-m3-Q8_0.gguf" in " ".join(reranker.command)
 
 
 def test_proxy_compiler_expands_command_macros() -> None:
@@ -220,7 +267,17 @@ def test_dependency_containers_override_runtime_entrypoint(monkeypatch: Any) -> 
         "--",
     ]
     assert "ipc_mode" not in calls[0][1]
+    assert "ulimits" not in calls[0][1]
     assert calls[0][1]["healthcheck"]["test"][-1].endswith(":9204/health")
+
+    runtime._run_dependency(
+        replace(contract, memlock=True),
+        SimpleNamespace(hf_token=None),
+        SimpleNamespace(name="easyllama-llamacpp"),
+        {},
+    )
+    assert calls[1][1]["ulimits"] == [{"Name": "memlock", "Soft": -1, "Hard": -1}]
+    assert "ipc_mode" not in calls[1][1]
 
 
 def test_wait_for_dependency_requires_healthy(monkeypatch: Any) -> None:
@@ -434,17 +491,31 @@ def test_all_server_modes_build_metadata_from_nested_config() -> None:
         )
 
 
-def test_lmcache_contract_uses_nested_config(monkeypatch: Any) -> None:
+def test_lmcache_contract_uses_nested_config(tmp_path: Path, monkeypatch: Any) -> None:
     from easyllama.config import Config
 
     monkeypatch.setenv("EASYLLAMA_ROOT", str(Path.cwd()))
     monkeypatch.setenv("EASYLLAMA_LMCACHE_L1_SIZE_GB", "48")
-    settings = Config.load(mode_override=MODE.QWEN)
-    plan = ProxyConfigCompiler(MODE.QWEN, settings=settings).compile(
-        Path("config/config.qwen.yml.example")
+    legacy_settings = tmp_path / "legacy.json"
+    legacy_settings.write_text(
+        '{"modes":{"qwen":{"services":["llamaswap","vllm","lmcache","llamacpp"]}}}'
     )
+    legacy_profile = tmp_path / "legacy.yml"
+    legacy_profile.write_text(
+        """models:
+  qwen3-chat:
+    lmcacheChunkSize: 1600
+    cmd: >-
+      /opt/venv/bin/vllm serve owner/model
+      --kv-transfer-config
+      '{"kv_connector_extra_config":{"lmcache.mp.host":"127.0.0.1","lmcache.mp.port":5555}}'
+"""
+    )
+    settings = Config.load(config_file=legacy_settings, mode_override=MODE.QWEN)
+    plan = ProxyConfigCompiler(MODE.QWEN, settings=settings).compile(legacy_profile)
     lmcache = [contract for contract in plan.containers if contract.image is IMAGE.LMCACHE]
     assert len(lmcache) == 1
+    assert lmcache[0].health_path == "/healthcheck"
     command = " ".join(lmcache[0].command)
     assert "--l1-size-gb 48" in command
     assert "--chunk-size 1600" in command

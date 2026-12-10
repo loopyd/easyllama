@@ -116,12 +116,10 @@
     "qwen": {
       "repo": {
         "url": "https://github.com/ggml-org/llama.cpp.git",
-        "ref": "master"
+        "ref": "b13146"
       },
       "services": [
         "llamaswap",
-        "vllm",
-        "lmcache",
         "llamacpp"
       ]
     },

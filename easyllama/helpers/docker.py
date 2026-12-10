@@ -292,9 +292,7 @@ class DockerRuntime:
         self.ensure_daemon()
         self._ensure_buildx()
         mode_metadata = server_mode_def(self.settings.runtime.mode)
-        dependencies = ModeImages.for_mode(self.settings.runtime.mode).select(
-            self.settings.modes[self.settings.runtime.mode].services
-        )
+        dependencies = ModeImages.for_mode(self.settings.runtime.mode)
         if image_type is not None and not dependencies.requires(image_type):
             raise SystemExit(f"{self.settings.runtime.mode} mode does not use a {image_type} image")
         builders = (
@@ -457,11 +455,7 @@ class DockerRuntime:
         }
         if contract.health_path:
             health_port = contract.lifecycle_port or contract.http_port or contract.port
-            health_path = (
-                "/health"
-                if contract.lifecycle_port
-                else ("/" if contract.image is IMAGE.LMCACHE else contract.health_path)
-            )
+            health_path = "/health" if contract.lifecycle_port else contract.health_path
             kwargs["healthcheck"] = {
                 "test": [
                     "CMD",
@@ -485,10 +479,9 @@ class DockerRuntime:
             # supports a named IPC namespace instead of Docker's host namespace.
             kwargs["ipc_mode"] = "host"
         if contract.image is IMAGE.VLLM:
-            kwargs.update(
-                shm_size="32g",
-                ulimits=[Ulimit(name="memlock", soft=-1, hard=-1)],
-            )
+            kwargs["shm_size"] = "32g"
+        if contract.image is IMAGE.VLLM or contract.memlock:
+            kwargs["ulimits"] = [Ulimit(name="memlock", soft=-1, hard=-1)]
         return self.client.containers.run(builder.name, **kwargs)
 
     def _wait_for_dependency(self, container: Any) -> None:

@@ -40,6 +40,7 @@ class ContainerContract:
     environment: tuple[str, ...] = ()
     lifecycle_port: int | None = None
     http_port: int | None = None
+    memlock: bool = False
 
     @property
     def endpoint(self) -> str | None:
@@ -242,6 +243,7 @@ class ProxyConfigCompiler:
                     gpu=True,
                     environment=environment,
                     lifecycle_port=lifecycle_port,
+                    memlock=model.pop("memlock", False),
                 )
             )
             endpoint_host = "127.0.0.1" if host_network else name
