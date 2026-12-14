@@ -40,7 +40,7 @@ llama-swap is `/upstream/glm53-chat/v1/stats`.
 | --- | --- | --- |
 | `llamacpp` | `qwen3-chat` | `unsloth/Qwen3.6-27B-GGUF:Q4_K_M` |
 | `turboquant` | `qwen3-chat` | `unsloth/Qwen3.6-27B-GGUF:UD-Q5_K_XL` |
-| `qwen` | `qwen3-chat` | `Tyne-kor/Qwen4-35B-A3B-NVFP4-Heretic-Basalt`, t78 |
+| `qwen` | `qwen3-chat` | `SC117/Qwen4-35B-A3B-abliterated-Basalt`, NVFP4 |
 | `bonsai` | `bonsai-chat` | `prism-ml/Ternary-Bonsai-2-27B-gguf`, PTQ1_0, with the ProCreations Q8_0 DFlash2 drafter |
 | `spiritbuun` | `qwen3-chat` | `unsloth/Qwen3.6-27B-GGUF:Q5_K_M`, with the `Ardenzard/Qwen3.6-27B-DFlash-GGUF` Q5_K_M drafter |
 | `lucebox` | `qwen3-chat` | `unsloth/Qwen3.6-27B-GGUF:Q4_K_M`, with the `KingsonHO/Qwen3.6-27B-DFlash` drafter |
@@ -69,7 +69,7 @@ Requests above the admission limit receive HTTP 429.
 
 | Mode | Chat context | Reasoning |
 | --- | ---: | --- |
-| `qwen` | 1,048,576 tokens | Text-only Basalt chat. `chat_template_kwargs.enable_thinking: false` disables thinking for the request. |
+| `qwen` | 262,144 tokens | Text-only Basalt chat. `chat_template_kwargs.enable_thinking: false` disables thinking for the request. |
 | `bonsai` | 262,144 tokens | Qwen3.8 template with a server thinking budget of 1,024 tokens. |
 | `glm5.3-flash` | 262,144 tokens | FreeToken chat. |
 

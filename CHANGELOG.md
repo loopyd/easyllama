@@ -4,6 +4,13 @@ See the [GitHub releases](https://github.com/loopyd/easyllama/releases) for tagg
 
 ## [Unreleased]
 
+### Qwen
+
+- Switched the `qwen` chat pack to `SC117/Qwen4-35B-A3B-abliterated-Basalt`
+  (`Qwen4-35B-A3B-abliterated-NVFP4.basalt`, snapshot `799b1b64`) and set the chat window to
+  262,144 tokens. The smaller IQ4_NL PLE and 256K KV keep host memory free for co-resident
+  embeddings, reranking, and Hindsight.
+
 ## [v0.6.4] - 2026-12-10
 
 Qwen4 Heretic on Basalt with a 1,048,576-token context, native MTP, and co-resident

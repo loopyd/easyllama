@@ -176,7 +176,10 @@ def test_qwen4_warmup_prefetches_pinned_chat_pack(
     runtime_module._prefetch_models(cast(Any, settings), ["qwen3-chat"])
 
     assert [(file, flags["revision"]) for _, file, flags in FakeHf.gets] == [
-        ("Qwen4-35B-A3B-Heretic-t78.basalt", "9827bf6b0ebd87b3f56e23946d1c6cc9e7431bbc"),
+        (
+            "Qwen4-35B-A3B-abliterated-NVFP4.basalt",
+            "799b1b64ef970a6929eaca6894907e9ef1963b65",
+        ),
     ]
     assert all(flags["cache_dir"] == tmp_path for _, _, flags in FakeHf.gets)
 
