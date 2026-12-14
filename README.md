@@ -68,7 +68,7 @@ mode exposes, see the [API reference](API.md).
 | Mode | Backend | Use it for |
 | --- | --- | --- |
 | `llamacpp` | llama.cpp | Qwen3.6 chat and embeddings with the standard profile. |
-| `qwen` | Basalt | [Qwen4 Abliterated](#qwen-profile) with a 262,144-token window, native MTP, and GPU embeddings and reranking. |
+| `qwen` | Basalt | [Qwen4 Abliterated](#qwen-profile) with a 1,048,576-token window, native MTP, and GPU embeddings and reranking. |
 | `bonsai` | PrismML llama.cpp | [Ternary Bonsai 2](#bonsai-profile) with DFlash2, a 262,144-token window, and GPU embeddings and reranking. |
 | `turboquant` | llama.cpp with TurboQuant | Qwen3.6 with a quantized KV cache. |
 | `spiritbuun` | buun-llama-cpp | Qwen3.6 with a DFlash draft model. |
@@ -77,9 +77,10 @@ mode exposes, see the [API reference](API.md).
 
 ### Qwen profile
 
-Qwen mode runs Qwen4-35B-A3B Abliterated with one text-only chat slot. The 262,144-token limit
-includes the input and all generated tokens. Embeddings and reranking can run during chat.
-The proxy does not unload one model to start another. It unloads a model after 30 minutes idle.
+Qwen mode runs Qwen4-35B-A3B Abliterated with one text-only chat slot. The 1,048,576-token
+limit includes the input and all generated tokens. Embeddings and reranking can run during
+chat. The proxy does not unload one model to start another. It unloads a model after 30
+minutes idle.
 
 Basalt keeps its INT8 attention cache in host memory and keeps 65,536 cache cells on the GPU.
 It does not require LMCache. Native multi-token prediction (MTP) drafts up to eight tokens at
@@ -89,8 +90,8 @@ a time. The embedding and reranking servers use llama.cpp `b13146`. See
 
 [qwen-pack]: https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-Basalt/tree/799b1b64ef970a6929eaca6894907e9ef1963b65
 
-On the tested RTX 5090, a cold request with 243,196 input tokens completed in 8.1 seconds
-(30,157 tok/s) while both retrieval models served requests on the same GPU and 4.0 GiB of
+On the tested RTX 5090, a cold request with 993,401 input tokens completed in 47.5 seconds
+(20,922 tok/s) while both retrieval models served requests on the same GPU and 2.9 GiB of
 VRAM stayed free. The runtime flags are in the
 [Qwen template](config/config.qwen.yml.example).
 

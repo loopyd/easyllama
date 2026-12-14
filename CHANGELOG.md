@@ -8,8 +8,8 @@ See the [GitHub releases](https://github.com/loopyd/easyllama/releases) for tagg
 
 - Switched the `qwen` chat pack to `SC117/Qwen4-35B-A3B-abliterated-Basalt`
   (`Qwen4-35B-A3B-abliterated-NVFP4.basalt`, snapshot `799b1b64`) and set the chat window to
-  262,144 tokens. The smaller IQ4_NL PLE and 256K KV keep host memory free for co-resident
-  embeddings, reranking, and Hindsight.
+  1,048,576 tokens. The smaller IQ4_NL PLE and 1M host-streamed KV leave 2.9 GiB VRAM and
+  about 38 GiB of container RAM free for co-resident embeddings, reranking, and Hindsight.
 
 ## [v0.6.4] - 2026-12-10
 

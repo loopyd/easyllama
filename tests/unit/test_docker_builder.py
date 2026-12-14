@@ -182,7 +182,7 @@ def test_proxy_config_has_explicit_container_contracts() -> None:
     chat_command = " ".join(chat_backend.command)
     assert "/opt/basalt/bin/basalt serve" in chat_command
     assert "Qwen4-35B-A3B-abliterated-NVFP4.basalt" in chat_command
-    assert "--max-context 262144 --max-running 1" in chat_command
+    assert "--max-context 1048576 --max-running 1" in chat_command
     assert "--kv int8 --kv-resident 65536 --ple-io ram" in chat_command
     assert "--drafter mtp --spec 8" in chat_command
     assert chat_backend.memlock and "memlock" not in chat
