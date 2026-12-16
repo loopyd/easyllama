@@ -2,6 +2,17 @@
 
 See the [GitHub releases](https://github.com/loopyd/easyllama/releases) for tagged versions.
 
+## [Unreleased]
+
+### Qwen
+
+- Set the `qwen` chat profile to a 524,288-token window (`--max-context 524288`). The
+  NVFP4 KV cache still streams from host RAM with 65,536 resident GPU cells. The model
+  IDs and endpoints do not change.
+- Verified on the RTX 5090 while the embedding and reranking servers stayed up on the
+  same GPU: a cold 518,552-token prompt completed in 19.8 seconds (26,139 tok/s prefill)
+  and recalled a trailing sentinel.
+
 ## [v0.6.5] - 2026-12-16
 
 Qwen4-35B-A3B Abliterated on Basalt v0.8.0 with DFlash 2 drafting, an NVFP4 KV

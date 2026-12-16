@@ -69,7 +69,7 @@ Requests above the admission limit receive HTTP 429.
 
 | Mode | Chat context | Reasoning |
 | --- | ---: | --- |
-| `qwen` | 1,048,576 tokens | Text-only Basalt chat. `chat_template_kwargs.enable_thinking: false` disables thinking for the request. |
+| `qwen` | 524,288 tokens | Text-only Basalt chat. `chat_template_kwargs.enable_thinking: false` disables thinking for the request. |
 | `bonsai` | 262,144 tokens | Qwen3.8 template with a server thinking budget of 1,024 tokens. |
 | `glm5.3-flash` | 262,144 tokens | FreeToken chat. |
 
