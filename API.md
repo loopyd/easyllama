@@ -27,12 +27,12 @@ the mode.
 | `POST /v1/embeddings` | All except `glm5.3-flash` | `qwen3-embeddings`. |
 | `POST /v1/rerank` | `qwen`, `bonsai` | `qwen3-reranker`. |
 
-Qwen mode serves Messages through Basalt. See the [Basalt v0.7.2 API notes][basalt-api].
+Qwen mode serves Messages through Basalt. See the [Basalt v0.8.0 API notes][basalt-api].
 
 FreeToken also reports statistics on its upstream `GET /v1/stats` endpoint. The path through
 llama-swap is `/upstream/glm53-chat/v1/stats`.
 
-[basalt-api]: https://github.com/jesdga95/basalt/blob/v0.7.2/docs/configuration/sampling.md
+[basalt-api]: https://github.com/jesdga95/basalt/blob/v0.8.0/docs/configuration/sampling.md
 
 ## Default model IDs
 

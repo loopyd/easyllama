@@ -10,6 +10,15 @@ See the [GitHub releases](https://github.com/loopyd/easyllama/releases) for tagg
   (`Qwen4-35B-A3B-abliterated-NVFP4.basalt`, snapshot `799b1b64`) and set the chat window to
   1,048,576 tokens. The smaller IQ4_NL PLE and 1M host-streamed KV leave 2.9 GiB VRAM and
   about 38 GiB of container RAM free for co-resident embeddings, reranking, and Hindsight.
+- Moved the Qwen runtime to Basalt v0.8.0 and installed its Python dependencies from the
+  pinned `pyproject.toml` versions; v0.8.0 no longer ships a `requirements.txt`.
+- Enabled the pack's DFlash 2 block drafter (`--drafter dflash2`), the NVFP4 KV cache
+  (`--kv nvfp4`), the full 10,240-expert cache (`--expert-cache 10240`), and the upstream
+  544 MiB VRAM reserve. Greedy decode on the RTX 5090 measured ~925/1158/479/985 tok/s
+  (code/math/prose/structured) against ~662/717/401/644 tok/s at v0.7.2 with INT8 KV and MTP;
+  a 248,490-token prompt read at ~32,000 tok/s prefill (7.7 s) and decoded at ~850 tok/s
+  against 27,182 tok/s and ~228 tok/s before. The NVFP4 KV cache costs about +0.006 mean KLD
+  against INT8 per the Basalt model guide.
 
 ## [v0.6.4] - 2026-12-10
 

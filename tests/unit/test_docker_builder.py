@@ -183,8 +183,8 @@ def test_proxy_config_has_explicit_container_contracts() -> None:
     assert "/opt/basalt/bin/basalt serve" in chat_command
     assert "Qwen4-35B-A3B-abliterated-NVFP4.basalt" in chat_command
     assert "--max-context 1048576 --max-running 1" in chat_command
-    assert "--kv int8 --kv-resident 65536 --ple-io ram" in chat_command
-    assert "--drafter mtp --spec 8" in chat_command
+    assert "--kv nvfp4 --kv-resident 65536 --ple-io ram" in chat_command
+    assert "--drafter dflash2 --spec 8" in chat_command
     assert chat_backend.memlock and "memlock" not in chat
     assert sum(c.memlock for c in plan.containers) == 1
     assert "--alias qwen3-chat" in chat_command and "--chat-template-file" not in chat_command

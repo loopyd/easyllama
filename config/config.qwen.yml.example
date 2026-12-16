@@ -23,16 +23,16 @@ models:
     lifecyclePort: 9008
     concurrencyLimit: 16
     memlock: true
-    name: Qwen4-35B-A3B Abliterated NVFP4 MTP
-    description: A single 1,048,576-token chat slot with native MTP and host-RAM KV streaming
-    # Cap the expert cache so starting chat first still leaves room for retrieval.
+    name: Qwen4-35B-A3B Abliterated NVFP4 DFlash 2
+    description: A single 1,048,576-token chat slot with DFlash 2 drafting and host-RAM KV streaming
+    # Keep the whole 10,240-expert profile in VRAM; 544 MiB is this model's upstream reserve.
     cmd: '/opt/basalt/bin/basalt serve --python /opt/basalt-venv/bin/python
       --model ${qwen4_target} --alias qwen3-chat
       --host 0.0.0.0 --port ${PORT} --allowed-host easyllama-qwen-llamacpp-qwen3-chat
       --max-context 1048576 --max-running 1 --vision off
-      --kv int8 --kv-resident 65536 --ple-io ram
-      --expert-cache 9600 --vram-reserve-mib 2200
-      --drafter mtp --spec 8 --totals-file none --request-lines
+      --kv nvfp4 --kv-resident 65536 --ple-io ram
+      --expert-cache 10240 --vram-reserve-mib 544
+      --drafter dflash2 --spec 8 --totals-file none --request-lines
       '
     cmdStop: /bin/kill -TERM ${PID}
   qwen3-embeddings:
