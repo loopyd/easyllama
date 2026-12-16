@@ -2,7 +2,10 @@
 
 See the [GitHub releases](https://github.com/loopyd/easyllama/releases) for tagged versions.
 
-## [Unreleased]
+## [v0.6.6] - 2026-12-16
+
+Qwen4-35B-A3B Abliterated on Basalt v0.8.0 with a 524,288-token chat window,
+NVFP4 KV, DFlash 2 drafting, and co-resident GPU embeddings and reranking.
 
 ### Qwen
 
