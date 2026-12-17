@@ -2,6 +2,20 @@
 
 See the [GitHub releases](https://github.com/loopyd/easyllama/releases) for tagged versions.
 
+## [v0.6.7] - 2026-12-17
+
+Qwen4-35B-A3B Abliterated on Basalt v0.8.0 with the full 1,048,576-token chat
+window, NVFP4 KV, DFlash 2 drafting, and co-resident GPU embeddings and reranking.
+
+### Qwen
+
+- Restored the `qwen` chat profile to the full 1,048,576-token window
+  (`--max-context 1048576`). The NVFP4 KV cache still streams from host RAM with
+  65,536 resident GPU cells. The model IDs and endpoints do not change.
+- Recorded the verified RTX 5090 benchmark: a cold 993,401-token prompt completed in
+  47.5 seconds (20,922 tok/s) while both retrieval models served requests on the
+  same GPU and 2.9 GiB of VRAM stayed free.
+
 ## [v0.6.6] - 2026-12-16
 
 Qwen4-35B-A3B Abliterated on Basalt v0.8.0 with a 524,288-token chat window,
