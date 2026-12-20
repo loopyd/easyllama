@@ -41,6 +41,7 @@ class ContainerContract:
     lifecycle_port: int | None = None
     http_port: int | None = None
     memlock: bool = False
+    model_id: str | None = None
 
     @property
     def endpoint(self) -> str | None:
@@ -240,6 +241,7 @@ class ProxyConfigCompiler:
                     command=("/bin/sh", "-lc", f"exec {command}"),
                     port=port,
                     health_path="/health" if image is IMAGE.VLLM else "/v1/models",
+                    model_id=model_id,
                     gpu=True,
                     environment=environment,
                     lifecycle_port=lifecycle_port,

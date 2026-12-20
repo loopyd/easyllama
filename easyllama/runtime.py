@@ -13,7 +13,8 @@ import threading
 import time
 import types
 
-from .config import CONTAINERPATH, RUNTIME, Config
+from .config import CONTAINERPATH, MODE, RUNTIME, Config
+from .deepseek import PACK, prepare_pack
 from .helpers.hf import HuggingFace
 from .helpers.http import Http
 from .helpers.logger import LOG as APP_LOG
@@ -265,7 +266,19 @@ def _prefetch_models(settings: Config, model_ids: list[str]) -> None:
                     # the same host cache the mounted container reads from.
                     hf.snapshot(cache_dir=settings.dirs.models, warmup=label)
         for model_ref in _model_file_refs(command):
-            _ensure_model_file(settings, model_id, model_ref, label)
+            if model_ref == f"{HUB_CACHE_PREFIX}/{PACK}" and settings.runtime.mode is MODE.DEEPSEEK:
+                prepare_pack(settings.dirs.root, settings.dirs.models)
+            else:
+                _ensure_model_file(settings, model_id, model_ref, label)
+
+
+def _canonical_warmup_ids(config: Path, names: list[str]) -> list[str]:
+    """Resolve aliases once because llama-swap reports only canonical running names."""
+    import yaml
+
+    models = yaml.safe_load(config.read_text(encoding="utf-8"))["models"]
+    aliases = {alias: name for name, model in models.items() for alias in model.get("aliases", [])}
+    return list(dict.fromkeys(aliases.get(name, name) for name in names))
 
 
 def warmup_models(settings: Config, model_ids: list[str]) -> int:
@@ -312,7 +325,16 @@ def warmup_models(settings: Config, model_ids: list[str]) -> int:
     if not selected_ids:
         LOGGER.warning("No models selected for warmup")
         return 0
+    if settings.runtime.mode is MODE.DEEPSEEK:
+        selected_ids = _canonical_warmup_ids(settings.resolve_ls_config(), selected_ids)
     _prefetch_models(settings, selected_ids)
+    # These three models are co-resident. Start retrieval while Basalt loads its experts.
+    triggers = {}
+    if settings.runtime.mode is MODE.DEEPSEEK:
+        triggers = {
+            name: _trigger_warmup(base_url, name, headers=headers, timeout=warmup_timeout)
+            for name in selected_ids
+        }
     failure_states = {"error", "failed", "stopped", "terminated"}
     total_models = len(selected_ids)
     for index, model_id in enumerate(selected_ids, start=1):
@@ -340,7 +362,7 @@ def warmup_models(settings: Config, model_ids: list[str]) -> int:
         reporter.start()
         # Keep the one trigger request open: cancelling it also cancels a
         # still-loading llama-swap worker. Some backends report model readiness separately.
-        trigger_status = _trigger_warmup(
+        trigger_status = triggers.get(model_id) or _trigger_warmup(
             base_url, model_id, headers=headers, timeout=warmup_timeout
         )
         while time.monotonic() < deadline:
@@ -387,7 +409,10 @@ def warmup_models(settings: Config, model_ids: list[str]) -> int:
                 status=(trigger_status[0] if isinstance(trigger_status[0], int) else None),
                 item=item,
             )
-            time.sleep(warmup_poll_interval)
+            if triggers and trigger_status[0] is None and item and item.get("state") == "ready":
+                time.sleep(min(0.05, warmup_poll_interval))
+            else:
+                time.sleep(warmup_poll_interval)
         else:
             raise SystemExit(
                 f"failed to warm model {model_id} within {warmup_timeout}s "

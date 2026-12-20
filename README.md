@@ -68,12 +68,50 @@ mode exposes, see the [API reference](API.md).
 | Mode | Backend | Use it for |
 | --- | --- | --- |
 | `llamacpp` | llama.cpp | Qwen3.6 chat and embeddings with the standard profile. |
+| `deepseek` | Basalt + llama.cpp | [AtomicChat DeepSeek V4.1 Flash 1214](#deepseek-profile) with lazy Engram reads and one 1,048,576-token slot. |
 | `qwen` | Basalt | [Qwen4 Abliterated](#qwen-profile) with a 1,048,576-token window, DFlash 2 drafting, and GPU embeddings and reranking. |
 | `bonsai` | PrismML llama.cpp | [Ternary Bonsai 2](#bonsai-profile) with DFlash2, a 262,144-token window, and GPU embeddings and reranking. |
 | `turboquant` | llama.cpp with TurboQuant | Qwen3.6 with a quantized KV cache. |
 | `spiritbuun` | buun-llama-cpp | Qwen3.6 with a DFlash draft model. |
 | `lucebox` | Lucebox | Qwen3.6 with DFlash and PFlash, plus the Messages API. |
 | `glm5.3-flash` | FreeToken | Single-model GLM-5.3 Flash chat. The first warmup downloads about 160 GiB of weights. |
+
+### DeepSeek profile
+
+The `deepseek-chat` model uses [AtomicChat IQ1_M](https://huggingface.co/AtomicChat/DeepSeek-V4.1-Flash-1214-Uncensored-GSQ-RCO-GGUF/tree/e16033bb865f15aa492b7ab4a8d97c23ed5d88a3)
+with Basalt v0.10.0, DSpark, direct Engram reads and one elastic FP8 slot
+of 1,048,576 tokens. The Qwen3 0.6B embedder (`qwen3-embeddings`, 1024
+dimensions) runs on CPU. The BGE v2 M3 reranker (`qwen3-reranker`) shares
+the GPU with chat. Basalt reserves 2048 MiB of VRAM for headroom. All three use the same authenticated proxy.
+
+Build the images once. Stop the previous stack before starting this profile.
+If the systemd EasyLlama latch manages the old stack, stop that unit first.
+It can adopt the new proxy after startup.
+
+```bash
+./run.sh --mode deepseek build
+./run.sh --mode deepseek start
+./run.sh --mode deepseek warmup
+```
+
+The first chat warmup needs `uv`, network access and about 500 GB free
+with an empty cache. It downloads missing shards and the official draft,
+checks SHA-256 hashes, runs the pinned Basalt converter, verifies the base
+pack, and attaches the converted Q8_0 draft. Conversion can take over
+35 minutes. The warmer publishes the finished pack as
+`cache/models/atomic-deepseek/atomic.basalt`. Subsequent starts check
+the header and reuse the pack. Keep the original GGUFs for recovery.
+Move an incomplete or incompatible pack aside before rebuilding.
+Use `warmup deepseek-chat` to prepare only chat.
+
+The stack limits are 89 GB for chat, 3.5 GB for embedding, 2.5 GB for
+reranking and 1 GB for the proxy, with no additional container swap.
+Hindsight and its database run outside these limits. In this profile only,
+`qwen3-chat` is a compatibility alias for `deepseek-chat`. Calls through
+Hindsight’s existing `qwen-combo` route therefore use DeepSeek. Both names
+share one backend and one context slot. The proxy admits up to 16 requests
+so Basalt can queue overlapping calls. Long background jobs may delay chat.
+The Qwen profile keeps its own routing. See [runtime measurements](docs/deepseek-runtimes.md).
 
 ### Qwen profile
 

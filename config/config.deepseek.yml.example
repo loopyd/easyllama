@@ -1,0 +1,74 @@
+startPort: 9100
+healthCheckTimeout: 1800
+globalTTL: 0
+routing:
+  router:
+    use: group
+    settings:
+      groups:
+        gpu:
+          swap: false
+          exclusive: false
+          members:
+          - deepseek-chat
+          - qwen3-embeddings
+          - qwen3-reranker
+macros:
+  embedding_model: /root/.cache/huggingface/hub/models--Qwen--Qwen3-Embedding-0.6B-GGUF/snapshots/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-f16.gguf
+  reranker_model: /root/.cache/huggingface/hub/models--gpustack--bge-reranker-v2-m3-GGUF/snapshots/3093af03b1a635e67b084b1d8c03c5f5e020fd05/bge-reranker-v2-m3-Q8_0.gguf
+models:
+  deepseek-chat:
+    aliases: [qwen3-chat]
+    port: 9100
+    lifecyclePort: 9108
+    # Let overlapping Hindsight calls queue behind the single Basalt slot.
+    concurrencyLimit: 16
+    memlock: true
+    name: AtomicChat DeepSeek V4.1 Flash 1214 Uncensored GSQ-RCO IQ1_M
+    description: Basalt with DSpark, direct Engram reads and one 1M-token FP8 slot
+    cmd: '/opt/basalt/bin/basalt serve --python /opt/basalt-venv/bin/python
+      --model /root/.cache/huggingface/hub/atomic-deepseek/atomic.basalt --alias deepseek-chat
+      --host 0.0.0.0 --port ${PORT} --allowed-host easyllama-deepseek-llamacpp-deepseek-chat
+      --max-context 1048576 --max-running 1 --vision off --kv fp8
+      --vram-reserve-mib 2048 --ram-reserve-mib 8192 --ple-io direct --totals-file none --request-lines
+      '
+    cmdStop: /bin/kill -TERM ${PID}
+  qwen3-embeddings:
+    port: 9104
+    lifecyclePort: 9110
+    concurrencyLimit: 16
+    env:
+      - GGML_CUDA_ENABLE_UNIFIED_MEMORY=0
+    name: Qwen3 Embeddings 0.6B FP16
+    description: Dense 1024-dimensional embedding model for vector search
+    # Unified KV lets one request use more than one quarter of the pool.
+    cmd: '/opt/llama.cpp-qwen/bin/llama-server
+      --host 0.0.0.0 --port ${PORT}
+      --model ${embedding_model}
+      --alias qwen3-embeddings
+      --n-gpu-layers 0 --device none --fit off
+      --threads 4 --threads-batch 4
+      --ctx-size 8192 --batch-size 512 --ubatch-size 512 --parallel 2
+      --load-mode none --no-repack
+      --kv-unified --flash-attn on --cache-type-k f16 --cache-type-v f16
+      --no-warmup --no-webui
+      --embedding --pooling last
+      '
+    cmdStop: /bin/kill -TERM ${PID}
+  qwen3-reranker:
+    port: 9106
+    lifecyclePort: 9111
+    concurrencyLimit: 16
+    env:
+      - GGML_CUDA_ENABLE_UNIFIED_MEMORY=0
+    name: BGE Reranker v2 M3 Q8_0
+    description: GPU cross-encoder co-resident with chat and embeddings
+    cmd: '/opt/llama.cpp-qwen/bin/llama-server
+      --host 0.0.0.0 --port ${PORT}
+      --model ${reranker_model}
+      --alias qwen3-reranker
+      --n-gpu-layers all --device CUDA0 --fit off --threads 2 --threads-batch 2
+      --ctx-size 16384 --batch-size 8192 --ubatch-size 8192 --parallel 2
+      --embedding --pooling rank --reranking --no-warmup --no-webui
+      '
+    cmdStop: /bin/kill -TERM ${PID}

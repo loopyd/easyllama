@@ -32,6 +32,7 @@ class DockerfileCompiler:
 
     _MODE_BUILDERS: ClassVar[dict[MODE, tuple[MODE, ...]]] = {
         **{mode: (mode,) for mode in MODE},
+        MODE.DEEPSEEK: (MODE.QWEN,),
         MODE.LUCEBOX: (MODE.LLAMACPP, MODE.LUCEBOX),
     }
 

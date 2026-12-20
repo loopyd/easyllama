@@ -49,6 +49,7 @@ class MODE(StrEnum):
     LLAMACPP = "llamacpp"
     TURBOQUANT = "turboquant"
     QWEN = "qwen"
+    DEEPSEEK = "deepseek"
     BONSAI = "bonsai"
     SPIRITBUUN = "spiritbuun"
     LUCEBOX = "lucebox"
@@ -581,6 +582,10 @@ class Config(DataModel):
                         "url": "https://github.com/TheTom/llama-cpp-turboquant.git",
                         "ref": "feature/turboquant-kv-cache",
                     },
+                    "services": ["llamaswap", "llamacpp"],
+                },
+                "deepseek": {
+                    "repo": {"url": "https://github.com/ggml-org/llama.cpp.git", "ref": "b13146"},
                     "services": ["llamaswap", "llamacpp"],
                 },
                 "qwen": {

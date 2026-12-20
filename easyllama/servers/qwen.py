@@ -13,6 +13,19 @@ from .llamacpp import LlamaCppServer
     help="Run the Qwen llama.cpp server launcher",
     runtime_modes=(
         RuntimeModeMetadata(
+            mode="deepseek",
+            docker_target="runtime-llamacpp-deepseek",
+            backend="llamacpp",
+            build_sources=(
+                BuildSource(
+                    label="llamacpp",
+                    repo_attr="deepseek",
+                    repo_build_arg="LLAMA_CPP_REPO",
+                    ref_build_arg="LLAMA_CPP_REF",
+                ),
+            ),
+        ),
+        RuntimeModeMetadata(
             mode="qwen",
             docker_target="runtime-qwen",
             backend="llamacpp",

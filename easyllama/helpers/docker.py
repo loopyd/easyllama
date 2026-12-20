@@ -17,7 +17,7 @@ from docker import from_env
 from docker.errors import APIError, DockerException, ImageNotFound
 from docker.types import DeviceRequest, Ulimit
 
-from ..config import CONTAINERPATH, IMAGE, RUNTIME, Config
+from ..config import CONTAINERPATH, IMAGE, MODE, RUNTIME, Config
 from ..servers import mode_def as server_mode_def, mode_defs as server_mode_defs
 from .builder import DockerBuilder
 from .cache import (
@@ -130,7 +130,7 @@ class DockerRuntime:
                 pass
         return cpus, ram_gib, swap_gib
 
-    def _resources(self, image: IMAGE) -> dict[str, int]:
+    def _resources(self, image: IMAGE, model_id: str | None = None) -> dict[str, int]:
         """Return Docker CPU, RAM, and host-swap limits for an image role."""
         profile = self.settings.resources.profile(image)
         cpus, ram_gib, swap_gib = self._host_capacity()
@@ -139,6 +139,16 @@ class DockerRuntime:
         resources = {
             "nano_cpus": profile.cpu.allocate(cpus, profiles.cpu.floor(profile.cpu)) * 1_000_000_000
         }
+        if self.settings.runtime.mode is MODE.DEEPSEEK:
+            # The proxy and all three resident backends share a 96 GB ceiling.
+            caps = {"deepseek-chat": 89, "qwen3-embeddings": 3.5, "qwen3-reranker": 2.5}
+            if image is IMAGE.LLAMASWAP:
+                limit = 1_000_000_000
+            else:
+                if model_id not in caps:
+                    raise ValueError(f"No DeepSeek memory budget for {model_id}")
+                limit = int(caps[model_id] * 1_000_000_000 * min(1, ram_gib / 125))
+            return dict(resources, mem_limit=limit, memswap_limit=limit)
         if memory:
             resources["mem_limit"] = memory
             resources["memswap_limit"] = memory + profile.swap.allocate(
@@ -441,10 +451,13 @@ class DockerRuntime:
             "security_opt": ["no-new-privileges"],
             "pids_limit": 4096
             if contract.image is IMAGE.VLLM
+            or (
+                self.settings.runtime.mode is MODE.DEEPSEEK and contract.model_id == "deepseek-chat"
+            )
             else self.settings.runtime.pids_limit,
             "volumes": volumes,
             "environment": self._container_environment(auth, contract),
-            **self._resources(contract.image),
+            **self._resources(contract.image, contract.model_id),
             "labels": {
                 "easyllama.managed": "true",
                 "easyllama.mode": self.settings.runtime.mode,

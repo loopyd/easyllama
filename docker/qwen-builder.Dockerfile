@@ -5,7 +5,7 @@ ARG LLAMA_CPP_REF=master
 ARG CMAKE_CUDA_ARCHITECTURES=120
 ARG BUILD_JOBS=1
 RUN --mount=type=cache,id=llamacpp-ccache,target=/root/.cache/ccache,sharing=locked \
-    if [ "${BUILD_MODE}" = "qwen" ]; then \
+    if [ "${BUILD_MODE}" = "qwen" ] || [ "${BUILD_MODE}" = "deepseek" ]; then \
         git clone --depth 1 --branch "${LLAMA_CPP_REF}" "${LLAMA_CPP_REPO}" /src/llama.cpp-qwen \
         && cd /src/llama.cpp-qwen \
         && cmake -B build \
