@@ -2,6 +2,25 @@
 
 See the [GitHub releases](https://github.com/loopyd/easyllama/releases) for tagged versions.
 
+## [v0.7.0] - 2026-12-19
+
+EasyLlama adds an opt-in DeepSeek profile. The Qwen 4 profile keeps its
+existing Basalt v0.8.0 runtime and 1,048,576-token window.
+
+### DeepSeek
+
+- Serve AtomicChat DeepSeek V4.1 Flash 1214 Uncensored IQ1_M on Basalt
+  v0.10.0 with DSpark, direct Engram reads and a single 1,048,576-token FP8 slot.
+- Run `./run.sh --mode deepseek warmup` to prepare the model. First use needs
+  `uv` and about 500 GB free with an empty cache. The warmer checks the
+  pinned shards, verifies the converted pack and attaches a Q8_0 draft.
+  Later starts reuse the pack and warm all three workers concurrently.
+- Keep Qwen3 embeddings on CPU and BGE reranking on GPU alongside chat.
+  The four containers share a 96 GB limit on the tested 128 GB host.
+- Route `qwen3-chat` to `deepseek-chat` in DeepSeek mode only. Both names
+  share one worker. Long background jobs can delay chat and cause Hindsight
+  reflection timeouts. Full-window recall has not been measured.
+
 ## [v0.6.7] - 2026-12-17
 
 Qwen4-35B-A3B Abliterated on Basalt v0.8.0 with the full 1,048,576-token chat
