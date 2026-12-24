@@ -13,10 +13,12 @@ routing:
           - qwen3-chat
           - qwen3-embeddings
           - qwen3-reranker
+          - qwen2.5-coder
 macros:
   qwen4_target: /root/.cache/huggingface/hub/models--SC117--Qwen4-35B-A3B-abliterated-Basalt/snapshots/799b1b64ef970a6929eaca6894907e9ef1963b65/Qwen4-35B-A3B-abliterated-NVFP4.basalt
   embedding_model: /root/.cache/huggingface/hub/models--Qwen--Qwen3-Embedding-0.6B-GGUF/snapshots/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-f16.gguf
   reranker_model: /root/.cache/huggingface/hub/models--gpustack--bge-reranker-v2-m3-GGUF/snapshots/3093af03b1a635e67b084b1d8c03c5f5e020fd05/bge-reranker-v2-m3-Q8_0.gguf
+  qwen25_coder_model: /root/.cache/huggingface/hub/models--Qwen--Qwen2.5-Coder-3B-Instruct-GGUF/snapshots/f74adce6aa16316c625447af059dbebe4983757c/qwen2.5-coder-3b-instruct-q4_k_m.gguf
 models:
   qwen3-chat:
     port: 9000
@@ -73,5 +75,25 @@ models:
       --n-gpu-layers all --device CUDA0 --fit off --threads 2 --threads-batch 2
       --ctx-size 16384 --batch-size 8192 --ubatch-size 8192 --parallel 2
       --embedding --pooling rank --reranking --no-warmup --no-webui
+      '
+    cmdStop: /bin/kill -TERM ${PID}
+  qwen2.5-coder:
+    port: 9012
+    lifecyclePort: 9014
+    concurrencyLimit: 4
+    name: Qwen2.5-Coder-3B-Instruct Q4_K_M
+    description: 3B fill-in-the-middle code completion model for Continue tab autocomplete
+    env:
+      - GGML_CUDA_ENABLE_UNIFIED_MEMORY=1
+    cmd: '${server_bin}
+      server qwen --bin /app/bin/llama-server-qwen
+      --host 0.0.0.0 --port ${PORT}
+      --model ${qwen25_coder_model}
+      --alias qwen2.5-coder
+      --n-gpu-layers all --device CUDA0 --fit off
+      --threads 4 --threads-batch 4
+      --ctx-size 8192 --batch-size 512 --ubatch-size 512 --parallel 2
+      --flash-attn on --cache-type-k f16 --cache-type-v f16
+      --no-warmup --no-webui
       '
     cmdStop: /bin/kill -TERM ${PID}
